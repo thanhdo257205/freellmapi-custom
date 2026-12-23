@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import multer from 'multer';
 import { DOCUMENT_MARKDOWN_LIMITS } from '@freellmapi/shared/document-markdown.js';
-import { convertDocumentToMarkdown, DocumentConversionError } from '../services/document-markdown.js';
+import { convertDocumentToMarkdownAsync, DocumentConversionError } from '../services/document-markdown.js';
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -79,19 +79,20 @@ export function handleKnowledgeDocumentConvert(
     }
 
     const filename = fixMultipartFilename(file.originalname, (req.body as Record<string, unknown> | undefined)?.filename);
-    try {
-      const result = convertDocumentToMarkdown(file.buffer, {
-        filename,
-        mimeType: file.mimetype,
-        maxRecommendedChars: opts?.maxRecommendedChars,
+    void convertDocumentToMarkdownAsync(file.buffer, {
+      filename,
+      mimeType: file.mimetype,
+      maxRecommendedChars: opts?.maxRecommendedChars,
+    })
+      .then((result) => {
+        res.status(200).json(result);
+      })
+      .catch((convErr: unknown) => {
+        if (convErr instanceof DocumentConversionError) {
+          sendConvertError(res, convErr.status, convErr.code, convErr.message);
+          return;
+        }
+        sendConvertError(res, 500, 'internal_error', 'Failed to convert document to Markdown.');
       });
-      res.status(200).json(result);
-    } catch (convErr) {
-      if (convErr instanceof DocumentConversionError) {
-        sendConvertError(res, convErr.status, convErr.code, convErr.message);
-        return;
-      }
-      sendConvertError(res, 500, 'internal_error', 'Failed to convert document to Markdown.');
-    }
   });
 }

@@ -1711,7 +1711,7 @@ export function convertDocumentToMarkdown(
     throw new DocumentConversionError(
       415,
       'unsupported_format',
-      `Unsupported file format${ext ? ` (${ext})` : ''}. Upload .docx, .xlsx, .csv, .tsv, .md, or .txt.`,
+      `Unsupported file format${ext ? ` (${ext})` : ''}. Upload .pdf, .docx, .xlsx, .csv, .tsv, .md, or .txt.`,
     );
   }
 
@@ -1723,4 +1723,119 @@ export function convertDocumentToMarkdown(
     warnings: result.warnings,
     maxRecommendedChars: options.maxRecommendedChars,
   });
+}
+
+const PDF_MAGIC = Buffer.from('%PDF-', 'latin1');
+
+function isPdfInput(buffer: Buffer, ext: string, mime: string): boolean {
+  if (buffer.length >= 5 && buffer.subarray(0, 5).equals(PDF_MAGIC)) {
+    return true;
+  }
+  return ext === '.pdf' || mime === 'application/pdf';
+}
+
+async function convertPdfToMarkdown(
+  buffer: Buffer,
+  filename: string,
+  maxRecommendedChars?: number,
+): Promise<DocumentMarkdownConversionResult> {
+  if (buffer.length < 5 || !buffer.subarray(0, 5).equals(PDF_MAGIC)) {
+    throw new DocumentConversionError(
+      422,
+      'corrupted_archive',
+      'File does not start with a valid PDF header (%PDF-).',
+    );
+  }
+
+  const { extractText, getDocumentProxy } = await import('unpdf');
+  const warnings: string[] = [];
+  let totalPages = 0;
+  let pageTexts: string[] = [];
+  let pdfDoc: Awaited<ReturnType<typeof getDocumentProxy>> | null = null;
+  try {
+    pdfDoc = await getDocumentProxy(new Uint8Array(buffer));
+    totalPages = pdfDoc.numPages;
+    const pagesToExtract = Math.min(totalPages, DOCUMENT_MARKDOWN_LIMITS.maxPdfPages);
+    if (totalPages > DOCUMENT_MARKDOWN_LIMITS.maxPdfPages) {
+      warnings.push(
+        `PDF has ${totalPages} pages; only the first ${DOCUMENT_MARKDOWN_LIMITS.maxPdfPages} pages were extracted.`,
+      );
+    }
+    const extracted = await extractText(pdfDoc, { mergePages: false });
+    const rawPages = Array.isArray(extracted.text) ? extracted.text : [String(extracted.text ?? '')];
+    pageTexts = rawPages.slice(0, pagesToExtract);
+  } catch (err) {
+    const errName = err instanceof Error ? err.name : '';
+    const errMsg = err instanceof Error ? err.message : '';
+    if (/PasswordException/i.test(errName) || /password|encrypted/i.test(errMsg)) {
+      throw new DocumentConversionError(
+        415,
+        'password_protected_document',
+        'Password-protected PDF documents cannot be converted. Remove the password and try again.',
+      );
+    }
+    throw new DocumentConversionError(
+      422,
+      'corrupted_archive',
+      'Could not parse PDF document. The file may be corrupted or unsupported.',
+    );
+  } finally {
+    const destroyFn = (pdfDoc as { destroy?: () => Promise<void> } | null)?.destroy;
+    if (typeof destroyFn === 'function') {
+      await destroyFn.call(pdfDoc).catch(() => undefined);
+    }
+  }
+
+  const sections: string[] = [];
+  for (let i = 0; i < pageTexts.length; i += 1) {
+    const cleaned = normalizeMarkdownOutput(stripControlChars(pageTexts[i] ?? '', true));
+    if (!cleaned) continue;
+    sections.push(totalPages > 1 ? `## Page ${i + 1}\n\n${cleaned}` : cleaned);
+  }
+
+  const markdown = sections.join('\n\n').trim();
+  if (!markdown) {
+    throw new DocumentConversionError(
+      422,
+      'empty_document',
+      'No extractable text found in PDF. Scanned or image-only PDFs require OCR before uploading.',
+    );
+  }
+
+  const base = finalizeMarkdownResult({
+    title: deriveDocumentTitle(filename),
+    sourceFormat: 'pdf',
+    markdown,
+    warnings,
+    maxRecommendedChars,
+  });
+  return {
+    ...base,
+    pageCount: totalPages,
+  };
+}
+
+export async function convertDocumentToMarkdownAsync(
+  buffer: Buffer,
+  options: { filename: string; mimeType?: string; maxRecommendedChars?: number },
+): Promise<DocumentMarkdownConversionResult> {
+  if (!buffer || buffer.length === 0) {
+    throw new DocumentConversionError(400, 'empty_file', 'Uploaded file is empty.');
+  }
+  if (buffer.length > DOCUMENT_MARKDOWN_LIMITS.maxUploadBytes) {
+    throw new DocumentConversionError(
+      413,
+      'file_too_large',
+      `Uploaded file exceeds the ${DOCUMENT_MARKDOWN_LIMITS.maxUploadBytes / (1024 * 1024)} MiB size limit.`,
+    );
+  }
+
+  const filename = String(options.filename || 'document');
+  const ext = path.posix.extname(filename.replace(/\\/g, '/')).toLowerCase();
+  const mime = (options.mimeType ?? '').toLowerCase();
+
+  if (isPdfInput(buffer, ext, mime)) {
+    return convertPdfToMarkdown(buffer, filename, options.maxRecommendedChars);
+  }
+  return convertDocumentToMarkdown(buffer, options);
 }
