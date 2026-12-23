@@ -128,15 +128,30 @@ function paramStr(value: unknown): string {
   return Array.isArray(value) ? String(value[0] ?? '') : String(value ?? '');
 }
 
+const PERSONAL_MEMBER_ROUTE_PREFIXES = [
+  '/assistants',
+  '/agents',
+  '/keys',
+  '/playground',
+  '/models',
+  '/analytics',
+  '/usage',
+  '/logs',
+  '/status',
+  '/embeddings',
+  '/search',
+  '/audio',
+  '/image',
+  '/video',
+  '/decision',
+  '/fusion',
+] as const;
+
 function isPersonalMemberRoute(rawPath?: string): boolean {
   const p = normalizePlatformPath(rawPath);
-  return (
-    p === '/assistants' ||
-    p.startsWith('/assistants/') ||
-    p === '/agents' ||
-    p.startsWith('/agents/') ||
-    p === '/keys' ||
-    p.startsWith('/keys/')
+  if (!p) return false;
+  return PERSONAL_MEMBER_ROUTE_PREFIXES.some(
+    (prefix) => p === prefix || p.startsWith(`${prefix}/`),
   );
 }
 
