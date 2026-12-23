@@ -12,9 +12,11 @@ export const DOCUMENT_MARKDOWN_LIMITS = {
   maxWorksheets: 50,
   maxSheetRows: 5_000,
   maxSheetCols: 100,
+  maxPdfPages: 200,
 } as const;
 
 export const SUPPORTED_RAG_DOCUMENT_EXTENSIONS = [
+  '.pdf',
   '.docx',
   '.xlsx',
   '.xls',
@@ -28,6 +30,7 @@ export const SUPPORTED_RAG_DOCUMENT_EXTENSIONS = [
 export const RAG_UPLOAD_ACCEPT = SUPPORTED_RAG_DOCUMENT_EXTENSIONS.join(',');
 
 export type DocumentSourceFormat =
+  | 'pdf'
   | 'docx'
   | 'xlsx'
   | 'spreadsheetml_2003'
@@ -55,5 +58,6 @@ export interface DocumentMarkdownConversionResult {
   charCount: number;
   truncated: boolean;
   sheetCount?: number;
+  pageCount?: number;
   warnings: string[];
 }

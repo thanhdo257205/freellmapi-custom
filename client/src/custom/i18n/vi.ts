@@ -1560,7 +1560,7 @@ export const VI: Record<string, string> = {
   "Switch all keys to Eco": "Chuyển tất cả sang Eco",
 
   // Automatic Word & Excel to Markdown conversion for RAG (Spec 026)
-  "Upload file (.docx, .xlsx, .csv, .md)": "Tải tệp lên (.docx, .xlsx, .csv, .md)",
+  "Upload file (.pdf, .docx, .xlsx, .csv, .md)": "Tải tệp lên (.pdf, .docx, .xlsx, .csv, .md)",
   "Converting…": "Đang chuyển đổi…",
   "File exceeds {maxMb} MiB upload limit": "Tệp vượt quá giới hạn tải lên {maxMb} MiB",
   "Converted Markdown has {chars} characters (limit {max}). Trim before saving.": "Nội dung Markdown sau khi chuyển có {chars} ký tự (giới hạn {max}). Hãy rút gọn trước khi lưu.",

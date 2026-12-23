@@ -152,7 +152,7 @@ export function KnowledgeCard({ profileId, canEdit }: { profileId: number; canEd
                 onClick={() => fileInputRef.current?.click()}
               >
                 <Upload className="mr-1.5 size-3.5" />
-                {convertFile.isPending ? tc('Converting…') : tc('Upload file (.docx, .xlsx, .csv, .md)')}
+                {convertFile.isPending ? tc('Converting…') : tc('Upload file (.pdf, .docx, .xlsx, .csv, .md)')}
               </Button>
             </div>
           </div>
